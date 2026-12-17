@@ -20,3 +20,6 @@ Thumbs.db
 
 .vscode/
 .idea/
+
+# Private study notes
+notes/
