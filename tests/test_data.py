@@ -80,3 +80,12 @@ def test_load_patterns_groups_transactions_by_attempt(tmp_path):
     df = data.load_patterns(path)
     assert df["pattern"].tolist() == ["FAN-OUT", "FAN-OUT", "STACK"]
     assert df["attempt_id"].tolist() == [0, 0, 1]
+
+
+def test_add_patterns_labels_only_matching_laundering(raw):
+    df = data.prepare(raw)
+    df.loc[[3, 5], "is_laundering"] = 1
+    patterns = df.loc[[3], data.PATTERN_KEYS].assign(pattern="CYCLE")
+    out = data.add_patterns(df, patterns)
+    assert out["pattern"].notna().sum() == 1
+    assert out.at[3, "pattern"] == "CYCLE"

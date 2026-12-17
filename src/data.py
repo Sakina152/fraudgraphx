@@ -28,6 +28,14 @@ RAW_COLUMNS = [
 ]
 # Bank codes have meaningful leading zeros.
 STRING_COLUMNS = ["from_bank", "from_account", "to_bank", "to_account"]
+# Columns that identify a transaction in both raw files.
+PATTERN_KEYS = [
+    "timestamp",
+    *STRING_COLUMNS,
+    "amount_paid",
+    "payment_currency",
+    "payment_format",
+]
 TIMESTAMP_FORMAT = "%Y/%m/%d %H:%M"
 
 
@@ -66,6 +74,15 @@ def load_patterns(path: Path = config.PATTERNS_TXT) -> pd.DataFrame:
     return df
 
 
+def add_patterns(df: pd.DataFrame, patterns: pd.DataFrame) -> pd.DataFrame:
+    """Attach the laundering pattern name, for evaluation only. None if unlabelled."""
+    laundering = df.loc[df["is_laundering"] == 1, PATTERN_KEYS]
+    matched = laundering.merge(
+        patterns[[*PATTERN_KEYS, "pattern"]], on=PATTERN_KEYS, how="left", validate="many_to_one"
+    )
+    return df.assign(pattern=pd.Series(matched["pattern"].to_numpy(), index=laundering.index))
+
+
 def add_node_ids(df: pd.DataFrame) -> pd.DataFrame:
     """Give every (bank, account) pair an integer id shared by both directions."""
     source = df["from_bank"] + "_" + df["from_account"]
@@ -100,7 +117,7 @@ def prepare(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
-    df = prepare(load_raw())
+    df = add_patterns(prepare(load_raw()), load_patterns())
     config.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     df.to_parquet(config.TRANSACTIONS_PARQUET, index=False)
 
