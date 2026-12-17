@@ -24,3 +24,9 @@ VAL_FRACTION = 0.2
 # transactions after that are mostly laundering (59% against 0.1% before), so
 # keeping them would make the test set unrealistically easy.
 SIMULATION_END = "2022-09-11"
+
+FEATURES_PARQUET = PROCESSED_DIR / f"{DATASET_VARIANT}_features.parquet"
+BASELINE_RESULTS = ROOT / "results" / "baselines.json"
+
+# Trailing windows for the graph features, in hours.
+WINDOWS_HOURS = (24, 72)
