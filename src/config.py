@@ -1,0 +1,21 @@
+"""Project-wide paths and constants."""
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+RAW_DIR = ROOT / "data" / "raw"
+PROCESSED_DIR = ROOT / "data" / "processed"
+OUTPUT_DIR = ROOT / "outputs"
+
+SEED = 42
+
+KAGGLE_DATASET = "ealtman2019/ibm-transactions-for-anti-money-laundering-aml"
+DATASET_VARIANT = "HI-Small"
+
+TRANSACTIONS_CSV = RAW_DIR / f"{DATASET_VARIANT}_Trans.csv"
+PATTERNS_TXT = RAW_DIR / f"{DATASET_VARIANT}_Patterns.txt"
+TRANSACTIONS_PARQUET = PROCESSED_DIR / f"{DATASET_VARIANT}_transactions.parquet"
+
+# Chronological split. The test set is whatever remains.
+TRAIN_FRACTION = 0.6
+VAL_FRACTION = 0.2
