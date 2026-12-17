@@ -33,3 +33,18 @@ def recall_by_pattern(
     caught = pd.Series(scores[laundering] >= threshold)
     names = patterns[laundering].fillna("NONE").to_numpy()
     return caught.groupby(names).mean().to_dict()
+
+
+def summarise(
+    val: pd.DataFrame, test: pd.DataFrame, val_scores: np.ndarray, test_scores: np.ndarray
+) -> dict:
+    """Pick the threshold on validation, then measure on test."""
+    y_val, y_test = val["is_laundering"].to_numpy(), test["is_laundering"].to_numpy()
+    threshold = best_f1_threshold(y_val, val_scores)
+    return {
+        "val": evaluate(y_val, val_scores, threshold),
+        "test": evaluate(y_test, test_scores, threshold),
+        "test_recall_by_pattern": recall_by_pattern(
+            y_test, test["pattern"], test_scores, threshold
+        ),
+    }

@@ -26,7 +26,8 @@ VAL_FRACTION = 0.2
 SIMULATION_END = "2022-09-11"
 
 FEATURES_PARQUET = PROCESSED_DIR / f"{DATASET_VARIANT}_features.parquet"
-BASELINE_RESULTS = ROOT / "results" / "baselines.json"
+RESULTS_DIR = ROOT / "results"
+BASELINE_RESULTS = RESULTS_DIR / "baselines.json"
 
 # Trailing windows for the graph features, in hours.
 WINDOWS_HOURS = (24, 72)
