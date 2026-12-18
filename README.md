@@ -75,6 +75,28 @@ Flagged transactions are grouped into rings: sets of 3 or more accounts connecte
 
 Being part of a ring is a strong signal on its own: it separates near-certain alerts from weak ones, so investigators can start with the rings.
 
+### Why was a transaction flagged?
+
+For each of the 451 transactions in the blend's rings (seed 0), [src/explain.py](src/explain.py) gives two explanations:
+
+- **XGBoost:** SHAP contributions per feature. The explained model is retrained and checked to reproduce the saved scores exactly.
+- **GINe:** which earlier transactions mattered most. Each first-hop neighbour is removed in turn, with everything sampled beneath it, and the drop in the score is measured.
+
+What they show:
+
+- **Payment format (ACH) is the top XGBoost feature for 448 of 451 ring transactions.** The model leans on the simulator's ACH shortcut. That is a real limitation: on real data, launderers would not all use one format.
+- **The structural features come next:** `pair_count` (usually 0, a first payment between two accounts) is in the top 5 for 93% of ring transactions, and the time since the receiver was last paid for 62%.
+- **GINe follows the money upstream.** The past transaction that matters most to GINe is itself laundering in 66% of cases, against 0.1% of all transactions.
+
+## Dashboard
+
+[app/streamlit_app.py](app/streamlit_app.py) shows the model comparison, the ranked rings with an interactive network for each, and the explanations for each ring transaction. Ground-truth labels appear only in clearly marked evaluation sections. It reads only a small bundle in `app/data/` (0.15 MB), built by `python -m app.export`.
+
+```
+pip install -r requirements-app.txt
+streamlit run app/streamlit_app.py
+```
+
 ## Setup
 
 Requires Python 3.10 or later. These commands are for Windows; on Linux or macOS, activate with `source .venv/bin/activate`.
@@ -90,6 +112,8 @@ python -m src.baselines  # about 30 minutes on CPU
 python -m src.report     # results tables
 python -m src.ensemble   # blend, after the GNN results are in place
 python -m src.rings --model ensemble   # ring detection on the test days
+python -m src.explain    # explanations, about 6 minutes
+python -m app.export     # dashboard bundle
 pytest
 ```
 
@@ -101,5 +125,5 @@ The GNNs need a GPU. Open [notebooks/02_train_gnn_colab.ipynb](notebooks/02_trai
 - [x] Tabular baselines, with and without graph features
 - [x] GNN models (GraphSAGE, GINe with edge features) and a blend with XGBoost
 - [x] Recall per laundering pattern and ring detection
-- [ ] Explanations
-- [ ] Interactive dashboard
+- [x] Explanations
+- [x] Interactive dashboard
