@@ -100,31 +100,77 @@ def write_bundle(folder: Path, explanations: bool) -> None:
             folder / "explain_neighbours.parquet", index=False)
 
 
-def run_app(monkeypatch, folder):
+PAGES = ["overview", "rings_page", "explain_page", "method_page"]
+
+
+def render_page(page: str, data_dir: str, root: str) -> None:
+    """Runs inside AppTest: render one dashboard page from a bundle folder."""
+    import os
+    import sys
+
+    import streamlit as st
+
+    os.environ["FRAUDGRAPHX_APP_DATA"] = data_dir
+    sys.path.insert(0, root)
+    # A fresh import and cache, so the bundle of an earlier test is never reused.
+    import importlib
+
+    sys.modules.pop("app.streamlit_app", None)
+    st.cache_data.clear()
+    streamlit_app = importlib.import_module("app.streamlit_app")
+    getattr(streamlit_app, page)()
+
+
+def run_page(page, folder):
     from streamlit.testing.v1 import AppTest
 
-    monkeypatch.setenv("FRAUDGRAPHX_APP_DATA", str(folder))
-    at = AppTest.from_file(APP, default_timeout=60)
+    root = str(Path(APP).parents[1])
+    at = AppTest.from_function(render_page, args=(page, str(folder), root), default_timeout=60)
     at.run()
-    assert not at.exception, at.exception
+    assert not at.exception, (page, at.exception)
     return at
 
 
 @pytest.mark.parametrize("explanations", [False, True])
-def test_app_renders(tmp_path, monkeypatch, explanations):
+@pytest.mark.parametrize("page", PAGES)
+def test_pages_render(tmp_path, page, explanations):
     write_bundle(tmp_path, explanations)
-    at = run_app(monkeypatch, tmp_path)
-    assert [t.label for t in at.tabs] == ["Overview", "Rings", "Explain a transaction"]
-    at.selectbox(key="ring").set_value(1).run()
-    assert not at.exception, at.exception
-    if not explanations:
-        assert any("not generated yet" in i.value for i in at.info)
+    at = run_page(page, tmp_path)
+    if page == "explain_page":
+        assert any("not generated yet" in i.value for i in at.info) != explanations
 
 
-def test_app_renders_real_bundle(monkeypatch):
+def test_explain_page_switches_ring(tmp_path):
+    write_bundle(tmp_path, explanations=True)
+    at = run_page("explain_page", tmp_path)
+    assert at.selectbox[0].options == ["Ring #1"]
+    assert "100" in str(at.selectbox[1].value)
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_pages_render_real_bundle(page):
     if not (export.APP_DATA / "meta.json").exists():
         pytest.skip("run python -m app.export first")
-    at = run_app(monkeypatch, export.APP_DATA)
-    rings = at.selectbox(key="ring")
-    rings.set_value(rings.options and int(rings.options[-1].removeprefix("Ring "))).run()
-    assert not at.exception, at.exception
+    run_page(page, export.APP_DATA)
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "expected"),
+    [
+        ("pair_count", "0", ("Earlier payments from sender to receiver (72 h)", "0")),
+        ("log_amount_usd", "9.522", ("Amount", "$13,656")),
+        ("src_out_count_24h", "16", ("Sender: payments sent, last 24 hours", "16")),
+        ("dst_in_new_partners_72h", "2", ("Receiver: new payers, last 72 hours", "2")),
+        ("dst_minutes_since_in", "4", ("Receiver: time since last payment received",
+                                       "4 minutes")),
+        ("src_minutes_since_out", "missing", ("Sender: time since last payment sent",
+                                              "never")),
+        ("payment_format", "ACH", ("Payment format", "ACH")),
+        ("same_bank", "1", ("Both accounts at the same bank", "yes")),
+        ("something_new", "3", ("something_new", "3")),
+    ],
+)
+def test_describe_feature(name, value, expected):
+    from app.streamlit_app import describe_feature
+
+    assert describe_feature(name, value) == expected
