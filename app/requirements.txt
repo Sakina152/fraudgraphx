@@ -1,0 +1,8 @@
+# Minimal dependencies for deploying the dashboard alone (Streamlit Community Cloud
+# reads this file because it sits next to streamlit_app.py).
+numpy>=2.0,<3
+pandas>=2.2,<3
+pyarrow>=16
+networkx>=3.3
+streamlit>=1.50
+plotly>=5.20

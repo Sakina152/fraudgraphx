@@ -1,0 +1,20 @@
+{
+  "names": {
+    "logistic_regression": "Logistic regression",
+    "xgboost": "XGBoost",
+    "xgboost_graph": "XGBoost + graph features",
+    "sage": "GraphSAGE",
+    "gine": "GINe",
+    "gine_hybrid": "GINe + graph features",
+    "ensemble": "Blend: XGBoost + graph features and GINe"
+  },
+  "best_model": "ensemble",
+  "best_seed": 0,
+  "ensemble_members": [
+    "xgboost_graph",
+    "gine"
+  ],
+  "ensemble_weight": 0.8,
+  "test_transactions": 1015751,
+  "test_laundering": 1143
+}
