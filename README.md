@@ -24,46 +24,56 @@ Findings from the [data analysis](notebooks/01_data_understanding.ipynb) that sh
 | Validation | 6 to 8 | 1,015,300 | 1,083 (0.107%) |
 | Test | 8 to 10 | 1,015,751 | 1,143 (0.113%) |
 
-## Results so far
+## Results
 
-Test set, 8 to 10 September. Thresholds are chosen on validation; XGBoost results are the mean ± standard deviation over 3 seeds.
+Test set, 8 to 10 September. Every model sees only transactions before the one it scores. Thresholds are chosen on validation, and results are the mean ± standard deviation over 3 seeds.
 
 | Model | Runs | PR-AUC | F1 | Precision | Recall |
 |---|---|---|---|---|---|
 | Logistic regression | 1 | 0.014 | 0.034 | 0.018 | 0.247 |
 | XGBoost | 3 | 0.070 ± 0.000 | 0.139 ± 0.001 | 0.118 ± 0.005 | 0.169 ± 0.007 |
 | XGBoost + graph features | 3 | 0.415 ± 0.004 | 0.423 ± 0.011 | 0.402 ± 0.030 | 0.448 ± 0.014 |
+| GraphSAGE | 3 | 0.160 ± 0.015 | 0.243 ± 0.007 | 0.216 ± 0.004 | 0.279 ± 0.021 |
+| GINe | 3 | 0.376 ± 0.017 | 0.415 ± 0.013 | 0.468 ± 0.010 | 0.373 ± 0.014 |
+| GINe + graph features | 3 | 0.341 ± 0.049 | 0.368 ± 0.051 | 0.357 ± 0.086 | 0.386 ± 0.010 |
+| Blend: XGBoost + graph features and GINe | 3 | 0.479 ± 0.005 | 0.494 ± 0.023 | 0.523 ± 0.062 | 0.471 ± 0.009 |
 
-Recall by laundering pattern, at the same thresholds ("None" is laundering without a pattern label):
+Random guessing scores 0.001 PR-AUC, the share of laundering.
+
+- **Graph structure is the main signal.** Adding the recent activity of both accounts raises XGBoost's PR-AUC from 0.070 to 0.415.
+- **GINe learns most of it on its own.** From raw past transactions, with no hand-made features, it reaches 0.376 and the highest precision of the single models. GraphSAGE, which sees who is connected but not the transaction details, reaches only 0.160.
+- **Adding hand-made features to GINe did not help** (0.341, and unstable across seeds). It stopped improving after about 20 epochs, earlier than plain GINe.
+- **The two best models make different mistakes.** In their top 1,000 validation alerts, each catches 80 to 130 laundering transactions the other misses. A blend of their scores (weight chosen on validation: 80 to 90% XGBoost) is the best model, at **0.479 PR-AUC**.
+
+Recall by laundering pattern ("None" is laundering without a pattern label):
 
 | Model | Bipartite | Cycle | Fan-In | Fan-Out | Gather-Scatter | Random | Scatter-Gather | Stack | None |
 |---|---|---|---|---|---|---|---|---|---|
 | Logistic regression | 0.50 | 0.34 | 0.38 | 0.45 | 0.29 | 0.42 | 0.33 | 0.32 | 0.08 |
 | XGBoost | 0.28 | 0.31 | 0.28 | 0.37 | 0.25 | 0.24 | 0.25 | 0.29 | 0.01 |
 | XGBoost + graph features | 0.56 | 0.67 | 0.82 | 0.82 | 0.81 | 0.62 | 0.82 | 0.64 | 0.01 |
+| GraphSAGE | 0.28 | 0.45 | 0.46 | 0.54 | 0.48 | 0.38 | 0.52 | 0.37 | 0.03 |
+| GINe | 0.42 | 0.52 | 0.62 | 0.71 | 0.77 | 0.48 | 0.74 | 0.40 | 0.01 |
+| GINe + graph features | 0.42 | 0.59 | 0.58 | 0.68 | 0.76 | 0.44 | 0.80 | 0.41 | 0.03 |
+| Blend: XGBoost + graph features and GINe | 0.60 | 0.72 | 0.81 | 0.85 | 0.83 | 0.68 | 0.87 | 0.69 | 0.02 |
 
-- **Graph structure is the main signal.** Adding recent activity of both accounts raises XGBoost's PR-AUC from 0.070 to 0.415. Random guessing scores 0.001.
-- **Recall improves most on fan-in, fan-out and scatter-gather patterns** (0.25 to 0.37 without graph features, 0.81 to 0.82 with them).
-- **Unlabelled laundering is almost never caught** (recall 0.01). These transactions are not part of a pattern, so there is little structure to find.
-- **Scores drop from validation to test** (XGBoost + graph features: 0.54 to 0.42 PR-AUC), which suggests behaviour drifts even over a few days.
+Unlabelled laundering is almost never caught (recall 0.02 or less): these transactions are not part of a pattern, so there is little structure to find. Scores also drop from validation to test (blend: about 0.56 to 0.48), which suggests behaviour drifts even over a few days.
 
 ### From alerts to cases: ring detection
 
-Flagged transactions are grouped into rings: sets of 3 or more accounts connected by flagged transactions ([src/rings.py](src/rings.py)). An investigator reviews a ring as one case. The minimum size of 3 was checked on validation data; test results for XGBoost + graph features, over 3 seeds:
+Flagged transactions are grouped into rings: sets of 3 or more accounts connected by flagged transactions ([src/rings.py](src/rings.py)). An investigator reviews a ring as one case. The minimum size of 3 was chosen on validation data. Test results, range over 3 seeds:
 
-| | Result |
-|---|---|
-| Flagged transactions per seed | 1,158 to 1,433 |
-| Rings found per seed | 92 to 107, largest 20 to 23 accounts |
-| Share of laundering among flagged transactions inside rings | 90% to 94% |
-| Share of laundering among flagged transactions outside rings | 12% to 15% |
-| Rings where most transactions are laundering | 85% to 92% |
-| Top 20 rings (by total score) that are mostly laundering | 100% |
-| Laundering attempts with at least half their transactions in rings | 58% to 62% |
+| | XGBoost + graph features | GINe | Blend |
+|---|---|---|---|
+| Flagged transactions | 1,158 to 1,433 | 896 to 934 | 890 to 1,146 |
+| Rings | 92 to 107 | 91 to 100 | 93 to 105 |
+| Laundering share of flagged transactions inside rings | 90% to 94% | 79% to 85% | **92% to 96%** |
+| Laundering share of flagged transactions outside rings | 12% to 15% | 20% to 23% | 18% to 27% |
+| Rings where most transactions are laundering | 85% to 92% | 68% to 79% | **90% to 96%** |
+| Top 20 rings that are mostly laundering | 100% | 100% | 100% |
+| Laundering attempts with at least half their transactions in rings | 58% to 62% | 49% | 61% to 65% |
 
 Being part of a ring is a strong signal on its own: it separates near-certain alerts from weak ones, so investigators can start with the rings.
-
-The GNNs (GraphSAGE and GINe, trained on Colab) are next. They use a custom sampler that only sees transactions before the one being scored, the same rule the graph features follow.
 
 ## Setup
 
@@ -78,17 +88,18 @@ python -m src.data       # clean, split and save as Parquet
 python -m src.features   # about 1 minute
 python -m src.baselines  # about 30 minutes on CPU
 python -m src.report     # results tables
-python -m src.rings      # ring detection on the test days
+python -m src.ensemble   # blend, after the GNN results are in place
+python -m src.rings --model ensemble   # ring detection on the test days
 pytest
 ```
 
-The GNNs need a GPU. Open [notebooks/02_train_gnn_colab.ipynb](notebooks/02_train_gnn_colab.ipynb) in Google Colab and run it. To run them locally instead, install `requirements-gnn.txt` and run `python -m src.gnn`.
+The GNNs need a GPU. Open [notebooks/02_train_gnn_colab.ipynb](notebooks/02_train_gnn_colab.ipynb) in Google Colab and run it (about 1.5 hours on a T4 GPU), then extract `gnn_results.zip` into the project folder. To run them locally instead, install `requirements-gnn.txt` and run `python -m src.gnn`.
 
 ## Status
 
 - [x] Data pipeline, chronological split and data analysis
 - [x] Tabular baselines, with and without graph features
-- [ ] GNN models (GraphSAGE, GINe with edge features): code and tests done, training on Colab
+- [x] GNN models (GraphSAGE, GINe with edge features) and a blend with XGBoost
 - [x] Recall per laundering pattern and ring detection
 - [ ] Explanations
 - [ ] Interactive dashboard
