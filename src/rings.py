@@ -99,6 +99,12 @@ def attempt_ids(df: pd.DataFrame) -> pd.Series:
     return ids.reindex(df.index).fillna(-1).astype(int)
 
 
+def n_train_rows() -> int:
+    """Rows are sorted by time, so train rows come first in the file."""
+    split = pd.read_parquet(config.TRANSACTIONS_PARQUET, columns=["split"])["split"]
+    return int((split == "train").sum())
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", default="xgboost_graph")
@@ -106,9 +112,16 @@ def main() -> None:
     parser.add_argument("--min-accounts", type=int, default=3)
     args = parser.parse_args()
 
-    scores_dir = "gnn" if args.model in ("sage", "gine", "gine_hybrid") else "baselines"
-    scores = np.load(config.OUTPUT_DIR / scores_dir / f"{args.model}_seed{args.seed}.npz")
-    df = pd.read_parquet(config.TRANSACTIONS_PARQUET)
+    (path,) = config.OUTPUT_DIR.glob(f"*/{args.model}_seed{args.seed}.npz")
+    scores = np.load(path)
+    # Only validation and test rows, to keep memory low.
+    columns = ["src", "dst", "is_laundering", "split", "amount_received", "receiving_currency",
+               *data.PATTERN_KEYS]
+    df = pd.read_parquet(
+        config.TRANSACTIONS_PARQUET, columns=columns, filters=[("split", "in", ["val", "test"])]
+    )
+    # Row positions in the full file, so other tools can join on them.
+    df.index = df.index + n_train_rows()
     val = df[df["split"] == "val"]
     test = df[df["split"] == "test"].assign(score=scores["test"])
     threshold = best_f1_threshold(val["is_laundering"].to_numpy(), scores["val"])
@@ -127,6 +140,8 @@ def main() -> None:
         folder.mkdir(parents=True, exist_ok=True)
     (RESULTS_DIR / f"{name}.json").write_text(json.dumps(result, indent=2) + "\n")
     summarise_rings(flagged).to_csv(RINGS_DIR / f"{name}.csv")
+    members = flagged[flagged["ring"] >= 0].drop(columns="split")
+    members.rename_axis("row").to_parquet(RINGS_DIR / f"{name}_transactions.parquet")
     print(json.dumps(result, indent=2))
 
 

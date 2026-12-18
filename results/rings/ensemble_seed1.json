@@ -1,0 +1,16 @@
+{
+  "model": "ensemble",
+  "seed": 1,
+  "threshold": 0.9990210775140352,
+  "min_accounts": 3,
+  "flagged_transactions": 1083,
+  "rings": 105,
+  "transactions_in_rings": 459,
+  "ring_transaction_precision": 0.9172113289760349,
+  "outside_ring_precision": 0.20192307692307693,
+  "rings_mostly_laundering": 0.8952380952380953,
+  "top_20_rings_mostly_laundering": 1.0,
+  "largest_ring_accounts": 24,
+  "attempts": 133,
+  "attempts_half_covered": 0.6541353383458647
+}

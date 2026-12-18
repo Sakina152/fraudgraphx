@@ -1,0 +1,16 @@
+{
+  "model": "gine",
+  "seed": 2,
+  "threshold": 0.916323184967041,
+  "min_accounts": 3,
+  "flagged_transactions": 934,
+  "rings": 100,
+  "transactions_in_rings": 418,
+  "ring_transaction_precision": 0.784688995215311,
+  "outside_ring_precision": 0.22674418604651161,
+  "rings_mostly_laundering": 0.68,
+  "top_20_rings_mostly_laundering": 1.0,
+  "largest_ring_accounts": 21,
+  "attempts": 133,
+  "attempts_half_covered": 0.48872180451127817
+}
