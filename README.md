@@ -26,6 +26,37 @@ Findings from the [data analysis](notebooks/01_data_understanding.ipynb) that sh
 | Validation | 6 to 8 | 1,015,300 | 1,083 (0.107%) |
 | Test | 8 to 10 | 1,015,751 | 1,143 (0.113%) |
 
+## Architecture
+
+```mermaid
+flowchart TD
+    raw[("IBM AML HI-Small<br/>5.08M transactions")] --> data["<b>Prepare</b><br/><i>src/data.py</i><br/>clean, drop the last days,<br/>split by time 60 / 20 / 20"]
+
+    data --> feats["<b>Graph features</b><br/><i>src/features.py</i><br/>each account's activity<br/>in the past 24 h and 72 h"]
+    data --> sampler["<b>Neighbour sampler</b><br/><i>src/sampler.py</i><br/>2 hops of earlier<br/>transactions only"]
+
+    feats --> tab["<b>Tabular models</b><br/><i>src/baselines.py</i><br/>logistic regression, XGBoost,<br/>XGBoost + graph features"]
+    sampler --> gnn["<b>Graph neural networks</b><br/><i>src/gnn.py</i><br/>GraphSAGE, GINe, GINe + graph features<br/>(GPU, Google Colab)"]
+    feats -. "GINe + graph features" .-> gnn
+
+    tab --> blend["<b>Blend</b><br/><i>src/ensemble.py</i><br/>XGBoost + graph features<br/>with GINe"]
+    gnn --> blend
+
+    blend --> rings["<b>Rings</b><br/><i>src/rings.py</i><br/>flagged payments linking<br/>3 or more accounts"]
+    rings --> explain["<b>Explanations</b><br/><i>src/explain.py</i><br/>SHAP for XGBoost,<br/>neighbour removal for GINe"]
+
+    rings --> bundle["<b>Dashboard bundle</b><br/><i>app/export.py</i><br/>0.15 MB of results"]
+    explain --> bundle
+    bundle --> app(["<b>Streamlit dashboard</b><br/>app/streamlit_app.py"])
+```
+
+Design choices behind the flow:
+
+- **Nothing looks ahead.** Graph features use only earlier transactions, and the sampler gives each GNN only transactions made before the one it scores. Without this, scores would be inflated by information a bank would not yet have.
+- **Split by time, not at random.** Models train on the first days and are tested on the last, as they would be used.
+- **Every model is scored on the same split** and evaluated by the same code (src/evaluate.py), over 3 seeds, so the comparison is fair.
+- **Heavy steps run once.** Training writes scores and results to files; rings, explanations and the dashboard read those files instead of retraining. The dashboard needs only its small bundle, not the 5 million transactions.
+
 ## Results
 
 Test set, 8 to 10 September. Every model sees only transactions before the one it scores. Thresholds are chosen on validation, and results are the mean ± standard deviation over 3 seeds.
@@ -92,7 +123,7 @@ What they show:
 
 ## Dashboard
 
-[app/streamlit_app.py](app/streamlit_app.py) shows the model comparison, the ranked rings with an interactive network for each, and the explanations for each ring transaction. Ground-truth labels appear only in clearly marked evaluation sections. It reads only a small bundle in `app/data/` (0.15 MB), built by `python -m app.export`.
+[app/streamlit_app.py](app/streamlit_app.py) shows the model comparison, the ranked rings with an interactive network for each, and the explanations for each ring transaction. Ground-truth labels appear only in clearly marked evaluation sections. It reads only a small bundle in `app/data/` (0.15 MB), built by `python -m app.export`. On every push, a GitHub Actions workflow installs only the dashboard's requirements and runs its tests, so a missing dependency fails there instead of on the live site.
 
 ```
 pip install -r requirements-app.txt
@@ -120,12 +151,3 @@ pytest
 ```
 
 The GNNs need a GPU. Open [notebooks/02_train_gnn_colab.ipynb](notebooks/02_train_gnn_colab.ipynb) in Google Colab and run it (about 1.5 hours on a T4 GPU), then extract `gnn_results.zip` into the project folder. To run them locally instead, install `requirements-gnn.txt` and run `python -m src.gnn`.
-
-## Status
-
-- [x] Data pipeline, chronological split and data analysis
-- [x] Tabular baselines, with and without graph features
-- [x] GNN models (GraphSAGE, GINe with edge features) and a blend with XGBoost
-- [x] Recall per laundering pattern and ring detection
-- [x] Explanations
-- [x] Interactive dashboard
