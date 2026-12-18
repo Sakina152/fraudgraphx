@@ -16,6 +16,7 @@ NAMES = {
     "sage": "GraphSAGE",
     "gine": "GINe",
     "gine_hybrid": "GINe + graph features",
+    "ensemble": "Blend: XGBoost + graph features and GINe",
 }
 METRICS = ["pr_auc", "f1", "precision", "recall"]
 
@@ -25,7 +26,7 @@ def load_runs() -> list[dict]:
     if config.BASELINE_RESULTS.exists():
         for model, result in json.loads(config.BASELINE_RESULTS.read_text()).items():
             runs += [{"model": model, **run} for run in result["runs"]]
-    for path in sorted((config.RESULTS_DIR / "gnn").glob("*.json")):
+    for path in sorted(config.RESULTS_DIR.glob("[ge]n*/*.json")):
         runs.append(json.loads(path.read_text()))
     return runs
 
