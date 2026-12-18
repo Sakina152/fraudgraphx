@@ -4,9 +4,12 @@ Settings are chosen on validation PR-AUC, training on a sample of normal rows to
 keep the search fast. The chosen settings are then retrained on all rows over
 several seeds, and only those models are scored on the test set.
 
-Usage: python -m src.baselines
+Scores for every validation and test transaction go to outputs/baselines/.
+
+Usage: python -m src.baselines [--models xgboost_graph ...]
 """
 
+import argparse
 import json
 
 import numpy as np
@@ -73,6 +76,7 @@ def run_logistic_regression(splits: dict) -> dict:
         split: model.predict_proba(splits[split][TRANSACTION_FEATURES])[:, 1]
         for split in ("val", "test")
     }
+    save_scores("logistic_regression", config.SEED, scores["val"], scores["test"])
     return {"runs": [summarise(splits["val"], splits["test"], scores["val"], scores["test"])]}
 
 
@@ -86,7 +90,16 @@ def sample_normal(train: pd.DataFrame, n: int) -> tuple[pd.DataFrame, np.ndarray
     return sample, weights
 
 
-def run_xgboost(splits: dict, columns: list[str]) -> dict:
+SCORES_DIR = config.OUTPUT_DIR / "baselines"
+MODELS = ("logistic_regression", "xgboost", "xgboost_graph")
+
+
+def save_scores(name: str, seed: int, val: np.ndarray, test: np.ndarray) -> None:
+    SCORES_DIR.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(SCORES_DIR / f"{name}_seed{seed}.npz", val=val, test=test)
+
+
+def run_xgboost(splits: dict, columns: list[str], name: str) -> dict:
     def matrix(frame, **kwargs):
         return xgb.QuantileDMatrix(
             frame[columns], frame["is_laundering"], enable_categorical=True, **kwargs
@@ -118,14 +131,10 @@ def run_xgboost(splits: dict, columns: list[str]) -> dict:
     for seed in SEEDS:
         model = fit(best, seed, train, val)
         best_rounds = (0, model.best_iteration + 1)
-        runs.append(
-            summarise(
-                splits["val"],
-                splits["test"],
-                model.predict(val, iteration_range=best_rounds),
-                model.predict(test, iteration_range=best_rounds),
-            )
-        )
+        val_scores = model.predict(val, iteration_range=best_rounds)
+        test_scores = model.predict(test, iteration_range=best_rounds)
+        save_scores(name, seed, val_scores, test_scores)
+        runs.append(summarise(splits["val"], splits["test"], val_scores, test_scores))
         print("   seed", seed, "validation PR-AUC", round(model.best_score, 4), flush=True)
         importance.append(model.get_score(importance_type="total_gain"))
     gain = pd.DataFrame(importance).fillna(0).mean()
@@ -134,23 +143,30 @@ def run_xgboost(splits: dict, columns: list[str]) -> dict:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--models", nargs="+", choices=MODELS, default=list(MODELS))
+    models = parser.parse_args().models
+
     names = pq.read_schema(config.FEATURES_PARQUET).names
     all_columns = [c for c in names if c not in LABEL_COLUMNS]
     splits = load_splits(all_columns)
 
-    results = {}
-    print("Logistic regression", flush=True)
-    results["logistic_regression"] = run_logistic_regression(splits)
-    print("XGBoost", flush=True)
-    results["xgboost"] = run_xgboost(splits, TRANSACTION_FEATURES)
-    print("XGBoost + graph features", flush=True)
-    results["xgboost_graph"] = run_xgboost(splits, all_columns)
+    # Keep earlier results for models that are not rerun.
+    path = config.BASELINE_RESULTS
+    results = json.loads(path.read_text()) if path.exists() else {}
+    for name in models:
+        print(name, flush=True)
+        if name == "logistic_regression":
+            results[name] = run_logistic_regression(splits)
+        else:
+            columns = all_columns if name == "xgboost_graph" else TRANSACTION_FEATURES
+            results[name] = run_xgboost(splits, columns, name)
 
-    config.BASELINE_RESULTS.parent.mkdir(exist_ok=True)
-    config.BASELINE_RESULTS.write_text(json.dumps(results, indent=2) + "\n")
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps({m: results[m] for m in MODELS if m in results}, indent=2) + "\n")
 
-    for name, result in results.items():
-        test = pd.DataFrame([run["test"] for run in result["runs"]])
+    for name in models:
+        test = pd.DataFrame([run["test"] for run in results[name]["runs"]])
         print(f"{name:20}", "  ".join(f"{k} {test[k].mean():.3f}" for k in test))
 
 
