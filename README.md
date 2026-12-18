@@ -2,6 +2,8 @@
 
 Detecting money-laundering transactions and the account rings behind them with graph neural networks.
 
+**[Live dashboard](https://fraudgraphx.streamlit.app/)**: model comparison, ranked laundering rings as interactive networks, and why each transaction was flagged.
+
 ## Problem
 
 Most fraud models score each transaction on its own. Laundering is usually spread across many accounts (fan-outs, cycles, scatter-gather chains), so individual transactions can look normal while the structure does not.
