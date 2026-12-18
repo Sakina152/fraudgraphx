@@ -1,0 +1,22 @@
+name: dashboard
+
+# Installs only what Streamlit Cloud installs (app/requirements.txt), so a
+# missing dependency fails here instead of on the live site.
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          allow-prereleases: true
+      - run: pip install -r app/requirements.txt pytest
+      - run: pytest -q tests/test_app.py
