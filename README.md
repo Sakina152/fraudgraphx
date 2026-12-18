@@ -24,6 +24,31 @@ Findings from the [data analysis](notebooks/01_data_understanding.ipynb) that sh
 | Validation | 6 to 8 | 1,015,300 | 1,083 (0.107%) |
 | Test | 8 to 10 | 1,015,751 | 1,143 (0.113%) |
 
+## Results so far
+
+Test set, 8 to 10 September. Thresholds are chosen on validation; XGBoost results are the mean ± standard deviation over 3 seeds.
+
+| Model | Runs | PR-AUC | F1 | Precision | Recall |
+|---|---|---|---|---|---|
+| Logistic regression | 1 | 0.014 | 0.034 | 0.018 | 0.247 |
+| XGBoost | 3 | 0.070 ± 0.000 | 0.139 ± 0.001 | 0.118 ± 0.005 | 0.169 ± 0.007 |
+| XGBoost + graph features | 3 | 0.415 ± 0.004 | 0.423 ± 0.011 | 0.402 ± 0.030 | 0.448 ± 0.014 |
+
+Recall by laundering pattern, at the same thresholds ("None" is laundering without a pattern label):
+
+| Model | Bipartite | Cycle | Fan-In | Fan-Out | Gather-Scatter | Random | Scatter-Gather | Stack | None |
+|---|---|---|---|---|---|---|---|---|---|
+| Logistic regression | 0.50 | 0.34 | 0.38 | 0.45 | 0.29 | 0.42 | 0.33 | 0.32 | 0.08 |
+| XGBoost | 0.28 | 0.31 | 0.28 | 0.37 | 0.25 | 0.24 | 0.25 | 0.29 | 0.01 |
+| XGBoost + graph features | 0.56 | 0.67 | 0.82 | 0.82 | 0.81 | 0.62 | 0.82 | 0.64 | 0.01 |
+
+- **Graph structure is the main signal.** Adding recent activity of both accounts raises XGBoost's PR-AUC from 0.070 to 0.415. Random guessing scores 0.001.
+- **Recall improves most on fan-in, fan-out and scatter-gather patterns** (0.25 to 0.37 without graph features, 0.81 to 0.82 with them).
+- **Unlabelled laundering is almost never caught** (recall 0.01). These transactions are not part of a pattern, so there is little structure to find.
+- **Scores drop from validation to test** (XGBoost + graph features: 0.54 to 0.42 PR-AUC), which suggests behaviour drifts even over a few days.
+
+The GNNs (GraphSAGE and GINe, trained on Colab) are next. They use a custom sampler that only sees transactions before the one being scored, the same rule the graph features follow.
+
 ## Setup
 
 Requires Python 3.10 or later. These commands are for Windows; on Linux or macOS, activate with `source .venv/bin/activate`.
@@ -34,13 +59,18 @@ python -m venv .venv
 pip install -r requirements.txt
 python -m src.download   # about 476 MB, no Kaggle account needed
 python -m src.data       # clean, split and save as Parquet
+python -m src.features   # about 1 minute
+python -m src.baselines  # about 30 minutes on CPU
+python -m src.report     # results tables
 pytest
 ```
+
+The GNNs need a GPU. Open [notebooks/02_train_gnn_colab.ipynb](notebooks/02_train_gnn_colab.ipynb) in Google Colab and run it. To run them locally instead, install `requirements-gnn.txt` and run `python -m src.gnn`.
 
 ## Status
 
 - [x] Data pipeline, chronological split and data analysis
-- [ ] Tabular baselines, with and without graph features
-- [ ] GNN models (GraphSAGE, GINe with edge features)
+- [x] Tabular baselines, with and without graph features
+- [ ] GNN models (GraphSAGE, GINe with edge features): code and tests done, training on Colab
 - [ ] Recall per laundering pattern, ring detection and explanations
 - [ ] Interactive dashboard
