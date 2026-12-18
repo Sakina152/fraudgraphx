@@ -21,5 +21,7 @@ def test_choose_weight_prefers_the_better_model():
     good = {"val": np.array([0.1, 0.2, 0.8, 0.9]), "test": np.array([0.5])}
     noise = {"val": np.array([0.9, 0.8, 0.2, 0.1]), "test": np.array([0.5])}
     weight, search = ensemble.choose_weight(y, good, noise)
-    assert weight == 1.0
-    assert search[1.0] == 1.0
+    # Several weights tie on so few rows; any best one must lean on the good model.
+    assert search[weight] == max(search.values()) == 1.0
+    assert weight > 0.5
+    assert search[0.0] < 1.0
