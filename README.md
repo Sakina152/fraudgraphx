@@ -47,6 +47,22 @@ Recall by laundering pattern, at the same thresholds ("None" is laundering witho
 - **Unlabelled laundering is almost never caught** (recall 0.01). These transactions are not part of a pattern, so there is little structure to find.
 - **Scores drop from validation to test** (XGBoost + graph features: 0.54 to 0.42 PR-AUC), which suggests behaviour drifts even over a few days.
 
+### From alerts to cases: ring detection
+
+Flagged transactions are grouped into rings: sets of 3 or more accounts connected by flagged transactions ([src/rings.py](src/rings.py)). An investigator reviews a ring as one case. The minimum size of 3 was checked on validation data; test results for XGBoost + graph features, over 3 seeds:
+
+| | Result |
+|---|---|
+| Flagged transactions per seed | 1,158 to 1,433 |
+| Rings found per seed | 92 to 107, largest 20 to 23 accounts |
+| Share of laundering among flagged transactions inside rings | 90% to 94% |
+| Share of laundering among flagged transactions outside rings | 12% to 15% |
+| Rings where most transactions are laundering | 85% to 92% |
+| Top 20 rings (by total score) that are mostly laundering | 100% |
+| Laundering attempts with at least half their transactions in rings | 58% to 62% |
+
+Being part of a ring is a strong signal on its own: it separates near-certain alerts from weak ones, so investigators can start with the rings.
+
 The GNNs (GraphSAGE and GINe, trained on Colab) are next. They use a custom sampler that only sees transactions before the one being scored, the same rule the graph features follow.
 
 ## Setup
@@ -62,6 +78,7 @@ python -m src.data       # clean, split and save as Parquet
 python -m src.features   # about 1 minute
 python -m src.baselines  # about 30 minutes on CPU
 python -m src.report     # results tables
+python -m src.rings      # ring detection on the test days
 pytest
 ```
 
@@ -72,5 +89,6 @@ The GNNs need a GPU. Open [notebooks/02_train_gnn_colab.ipynb](notebooks/02_trai
 - [x] Data pipeline, chronological split and data analysis
 - [x] Tabular baselines, with and without graph features
 - [ ] GNN models (GraphSAGE, GINe with edge features): code and tests done, training on Colab
-- [ ] Recall per laundering pattern, ring detection and explanations
+- [x] Recall per laundering pattern and ring detection
+- [ ] Explanations
 - [ ] Interactive dashboard
