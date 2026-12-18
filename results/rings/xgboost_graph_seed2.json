@@ -1,0 +1,16 @@
+{
+  "model": "xgboost_graph",
+  "seed": 2,
+  "threshold": 0.13689039647579193,
+  "min_accounts": 3,
+  "flagged_transactions": 1253,
+  "rings": 98,
+  "transactions_in_rings": 429,
+  "ring_transaction_precision": 0.9347319347319347,
+  "outside_ring_precision": 0.13106796116504854,
+  "rings_mostly_laundering": 0.9183673469387755,
+  "top_20_rings_mostly_laundering": 1.0,
+  "largest_ring_accounts": 22,
+  "attempts": 133,
+  "attempts_half_covered": 0.6165413533834586
+}
