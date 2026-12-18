@@ -1,15 +1,28 @@
+# Light and dark themes. Visitors get their system setting by default and can
+# switch under the app menu (top right) > Settings.
 [theme]
+baseRadius = "0.6rem"
+showWidgetBorder = true
+
+[theme.light]
 base = "light"
 primaryColor = "#257de0"
 backgroundColor = "#ffffff"
 secondaryBackgroundColor = "#f4f6f9"
 textColor = "#1d2733"
 borderColor = "#e3e7ee"
-showWidgetBorder = true
-baseRadius = "0.6rem"
+
+[theme.dark]
+base = "dark"
+primaryColor = "#338ced"
+backgroundColor = "#171a21"
+secondaryBackgroundColor = "#20252e"
+textColor = "#e8ebf0"
+borderColor = "#323946"
 
 [client]
-toolbarMode = "minimal"
+# "viewer" keeps the Settings menu (theme switch) but hides developer options.
+toolbarMode = "viewer"
 
 [browser]
 gatherUsageStats = false
